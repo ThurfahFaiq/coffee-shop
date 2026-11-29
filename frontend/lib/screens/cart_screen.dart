@@ -231,47 +231,45 @@ class _CartScreenState extends State<CartScreen> {
                 color: CafeColors.surface,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
               ),
-              child: Row(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${widget.cart.itemCount} item',
-                          style: const TextStyle(color: CafeColors.muted),
-                        ),
-                        Text(
-                          formatRupiah(widget.cart.totalPrice),
-                          style: GoogleFonts.dmSans(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                            color: CafeColors.espresso,
-                          ),
-                        ),
-                      ],
+                  Text(
+                    '${widget.cart.itemCount} item',
+                    style: const TextStyle(color: CafeColors.muted),
+                  ),
+                  Text(
+                    formatRupiah(widget.cart.totalPrice),
+                    style: GoogleFonts.dmSans(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: CafeColors.espresso,
                     ),
                   ),
-                  FilledButton(
-                    onPressed: _isSubmitting ? null : _placeOrder,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: CafeColors.espresso,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 22,
-                        vertical: 14,
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: _isSubmitting ? null : _placeOrder,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: CafeColors.espresso,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 22,
+                          vertical: 14,
+                        ),
                       ),
+                      child: _isSubmitting
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text('Lanjut ke pembayaran'),
                     ),
-                    child: _isSubmitting
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Text('Lanjut ke pembayaran'),
                   ),
                 ],
               ),

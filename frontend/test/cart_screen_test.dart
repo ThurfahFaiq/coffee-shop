@@ -5,6 +5,35 @@ import 'package:frontend/screens/cart_screen.dart';
 import 'package:frontend/services/cart_controller.dart';
 
 void main() {
+  testWidgets('checkout action lays out on a phone-width viewport', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final cart = CartController()
+      ..add(
+        Product(
+          id: 1,
+          categoryId: 1,
+          name: 'Kopi Susu',
+          description: null,
+          price: 18000,
+          imagePath: null,
+          isAvailable: true,
+          categoryName: 'Coffee',
+        ),
+      );
+    addTearDown(cart.dispose);
+
+    await tester.pumpWidget(MaterialApp(home: CartScreen(cart: cart)));
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Lanjut ke pembayaran'), findsOneWidget);
+  });
+
   testWidgets('dine-in checkout requires a table number', (tester) async {
     final cart = CartController()
       ..add(
