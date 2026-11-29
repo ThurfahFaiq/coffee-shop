@@ -1,9 +1,12 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+
 import '../services/api_service.dart';
-import 'register_screen.dart';
+import '../theme/app_theme.dart';
 import 'home_screen.dart';
+import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -13,128 +16,251 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+  final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _isLoading = false;
-  bool _obscureText = true;
+  bool _obscurePassword = true;
 
-  void _login() async {
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _login() async {
+    if (!_formKey.currentState!.validate()) return;
+
     setState(() => _isLoading = true);
     try {
       final response = await ApiService.post('/auth/login', {
-        'email': _emailController.text,
+        'email': _emailController.text.trim(),
         'password': _passwordController.text,
       });
-
       final data = jsonDecode(response.body);
 
-      if (response.statusCode == 200) {
-        await ApiService.saveToken(data['data']['token']);
-        await ApiService.saveRole(data['data']['user']['role']); // SIMPAN ROLE DI SINI
+      if (response.statusCode != 200) {
+        if (mounted) {
+          _showMessage(
+            data is Map<String, dynamic>
+                ? data['message']?.toString() ?? 'Email atau password salah'
+                : 'Email atau password salah',
+            isError: true,
+          );
+        }
+        return;
+      }
 
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Login Berhasil! Halo, ${data['data']['user']['name']}'), backgroundColor: Colors.green),
-        );
+      final payload = data['data'] as Map<String, dynamic>;
+      final user = payload['user'] as Map<String, dynamic>;
+      await ApiService.saveToken(payload['token'].toString());
+      await ApiService.saveRole(user['role'].toString());
 
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => const HomeScreen()),
-        );
-      } else {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(data['message'] ?? 'Email atau password salah'), backgroundColor: Colors.redAccent),
+      if (!mounted) return;
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const HomeScreen()),
+      );
+    } catch (error) {
+      if (mounted) {
+        _showMessage(
+          'Belum bisa terhubung. Periksa koneksi dan coba lagi.',
+          isError: true,
         );
       }
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Tidak dapat terhubung ke server'), backgroundColor: Colors.redAccent),
-      );
     } finally {
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  void _showMessage(String message, {required bool isError}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: isError ? CafeColors.espresso : CafeColors.coffee,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F3EE), 
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 28.0),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(
-                  height: 120, width: 120,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF6F4E37), shape: BoxShape.circle,
-                    boxShadow: [BoxShadow(                    color: const Color(0xFF6F4E37).withValues(alpha: 0.3), blurRadius: 20, offset: const Offset(0, 10))],
+            padding: const EdgeInsets.fromLTRB(26, 28, 26, 30),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 430),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildWordmark(),
+                  const SizedBox(height: 52),
+                  Text(
+                    'Senang melihatmu\nkembali.',
+                    style: Theme.of(context).textTheme.displaySmall,
                   ),
-                  child: const Icon(Icons.coffee, size: 60, color: Colors.white),
-                ),
-                const SizedBox(height: 40),
-                Text('Selamat Datang!', textAlign: TextAlign.center, style: GoogleFonts.poppins(fontSize: 28, fontWeight: FontWeight.bold, color: const Color(0xFF3E2723))),
-                const SizedBox(height: 8),
-                Text('Pesan kopi favoritmu dengan mudah', textAlign: TextAlign.center, style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey[600])),
-                const SizedBox(height: 40),
-                TextField(
-                  controller: _emailController, keyboardType: TextInputType.emailAddress,
-                  decoration: InputDecoration(
-                    labelText: 'Email', prefixIcon: const Icon(Icons.email_outlined, color: Color(0xFF6F4E37)),
-                    filled: true, fillColor: Colors.white,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: BorderSide.none),
-                    contentPadding: const EdgeInsets.symmetric(vertical: 18),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Masuk dan lanjutkan ritual kopi favoritmu.',
+                    style: TextStyle(color: CafeColors.muted, fontSize: 15),
                   ),
-                ),
-                const SizedBox(height: 20),
-                TextField(
-                  controller: _passwordController, obscureText: _obscureText,
-                  decoration: InputDecoration(
-                    labelText: 'Password', prefixIcon: const Icon(Icons.lock_outline, color: Color(0xFF6F4E37)),
-                    suffixIcon: IconButton(
-                      icon: Icon(_obscureText ? Icons.visibility_off : Icons.visibility, color: Colors.grey),
-                      onPressed: () => setState(() => _obscureText = !_obscureText),
+                  const SizedBox(height: 34),
+                  Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextFormField(
+                          key: const Key('login-email'),
+                          controller: _emailController,
+                          keyboardType: TextInputType.emailAddress,
+                          textInputAction: TextInputAction.next,
+                          decoration: const InputDecoration(
+                            labelText: 'Alamat email',
+                            prefixIcon: Icon(Icons.alternate_email),
+                          ),
+                          validator: (value) {
+                            final email = value?.trim() ?? '';
+                            if (email.isEmpty) return 'Email wajib diisi';
+                            if (!RegExp(
+                              r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
+                            ).hasMatch(email)) {
+                              return 'Format email belum benar';
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 16),
+                        TextFormField(
+                          key: const Key('login-password'),
+                          controller: _passwordController,
+                          obscureText: _obscurePassword,
+                          textInputAction: TextInputAction.done,
+                          onFieldSubmitted: (_) => _login(),
+                          decoration: InputDecoration(
+                            labelText: 'Kata sandi',
+                            prefixIcon: const Icon(Icons.lock_outline),
+                            suffixIcon: IconButton(
+                              tooltip: _obscurePassword
+                                  ? 'Tampilkan kata sandi'
+                                  : 'Sembunyikan kata sandi',
+                              onPressed: () => setState(
+                                () => _obscurePassword = !_obscurePassword,
+                              ),
+                              icon: Icon(
+                                _obscurePassword
+                                    ? Icons.visibility_outlined
+                                    : Icons.visibility_off_outlined,
+                              ),
+                            ),
+                          ),
+                          validator: (value) => value == null || value.isEmpty
+                              ? 'Kata sandi wajib diisi'
+                              : null,
+                        ),
+                        const SizedBox(height: 26),
+                        FilledButton(
+                          key: const Key('login-submit'),
+                          onPressed: _isLoading ? null : _login,
+                          child: _isLoading
+                              ? const SizedBox(
+                                  width: 21,
+                                  height: 21,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Text('Masuk'),
+                        ),
+                      ],
                     ),
-                    filled: true, fillColor: Colors.white,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: BorderSide.none),
-                    contentPadding: const EdgeInsets.symmetric(vertical: 18),
                   ),
-                ),
-                const SizedBox(height: 32),
-                SizedBox(
-                  height: 55,
-                  child: ElevatedButton(
-                    onPressed: _isLoading ? null : _login,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF6F4E37), foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)), elevation: 5,
+                  const SizedBox(height: 24),
+                  Center(
+                    child: Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        const Text(
+                          'Belum punya akun?',
+                          style: TextStyle(color: CafeColors.muted),
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const RegisterScreen(),
+                            ),
+                          ),
+                          child: const Text('Buat akun'),
+                        ),
+                      ],
                     ),
-                    child: _isLoading
-                        ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                        : Text('LOGIN', style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.bold, letterSpacing: 1.2)),
                   ),
-                ),
-                const SizedBox(height: 24),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text('Belum punya akun? ', style: GoogleFonts.poppins(color: Colors.grey[700])),
-                    TextButton(
-                      onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const RegisterScreen())),
-                      child: Text('Daftar sekarang', style: GoogleFonts.poppins(color: const Color(0xFF6F4E37), fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 22),
+                  Center(
+                    child: Text(
+                      'DIBUAT DENGAN WAKTU, DINIKMATI PERLAHAN',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.dmSans(
+                        fontSize: 10,
+                        letterSpacing: 1.5,
+                        fontWeight: FontWeight.w700,
+                        color: CafeColors.muted,
+                      ),
                     ),
-                  ],
-                ),
-              ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildWordmark() {
+    return Row(
+      children: [
+        Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            color: CafeColors.espresso,
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: const Icon(
+            Icons.local_cafe_outlined,
+            color: CafeColors.canvas,
+            size: 22,
+          ),
+        ),
+        const SizedBox(width: 11),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'KOPI KITA',
+              style: GoogleFonts.dmSans(
+                fontSize: 14,
+                letterSpacing: 1.6,
+                fontWeight: FontWeight.w800,
+                color: CafeColors.espresso,
+              ),
+            ),
+            const Text(
+              'COFFEE · ROASTERY',
+              style: TextStyle(
+                fontSize: 9,
+                letterSpacing: 1.35,
+                color: CafeColors.muted,
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

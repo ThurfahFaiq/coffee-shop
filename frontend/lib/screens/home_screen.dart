@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../models/product.dart';
 import '../services/api_service.dart';
 import '../services/cart_controller.dart';
+import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
 import 'add_product_screen.dart';
 import 'cart_screen.dart';
@@ -21,17 +22,38 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final CartController _cart = CartController();
+  final TextEditingController _searchController = TextEditingController();
   List<Product> _products = [];
   bool _isLoading = true;
   String? _errorMessage;
   String _role = 'customer';
+  String _searchQuery = '';
+  String _selectedCategory = 'Semua';
+  int _selectedTab = 0;
 
   bool get _isAdmin => _role == 'admin';
+  List<String> get _categories => [
+    'Semua',
+    ..._products.map((product) => product.categoryName).toSet(),
+  ];
+
+  List<Product> get _visibleProducts {
+    return _products.where((product) {
+      final matchesCategory =
+          _selectedCategory == 'Semua' ||
+          product.categoryName == _selectedCategory;
+      final matchesSearch = product.name.toLowerCase().contains(
+        _searchQuery.toLowerCase(),
+      );
+      return matchesCategory && matchesSearch;
+    }).toList();
+  }
 
   @override
   void initState() {
     super.initState();
     _cart.addListener(_onCartChanged);
+    _searchController.addListener(_onSearchChanged);
     _fetchProducts();
     _getRole();
   }
@@ -40,6 +62,9 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     _cart.removeListener(_onCartChanged);
     _cart.dispose();
+    _searchController
+      ..removeListener(_onSearchChanged)
+      ..dispose();
     super.dispose();
   }
 
@@ -47,10 +72,17 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) setState(() {});
   }
 
+  void _onSearchChanged() {
+    setState(() => _searchQuery = _searchController.text.trim());
+  }
+
   Future<void> _getRole() async {
     final role = await ApiService.getRole();
     if (mounted && role != null) {
-      setState(() => _role = role);
+      setState(() {
+        _role = role;
+        if (_isAdmin && _selectedTab == 2) _selectedTab = 0;
+      });
     }
   }
 
@@ -90,6 +122,9 @@ class _HomeScreenState extends State<HomeScreen> {
             .map(Product.fromJson)
             .toList();
         _isLoading = false;
+        if (!_categories.contains(_selectedCategory)) {
+          _selectedCategory = 'Semua';
+        }
       });
     } catch (error) {
       if (!mounted) return;
@@ -105,7 +140,7 @@ class _HomeScreenState extends State<HomeScreen> {
       context,
       MaterialPageRoute(builder: (_) => AddProductScreen(product: product)),
     );
-    if (saved == true) _fetchProducts();
+    if (saved == true && mounted) _fetchProducts();
   }
 
   Future<void> _deleteProduct(Product product) async {
@@ -153,20 +188,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _openOrders() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => OrdersScreen(isAdmin: _isAdmin)),
-    );
-  }
-
-  void _openCart() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => CartScreen(cart: _cart)),
-    );
-  }
-
   String _responseMessage(String body, String fallback) {
     try {
       final decoded = jsonDecode(body);
@@ -187,303 +208,460 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF7F3EE),
-      appBar: AppBar(
-        title: Text(
-          'Kopi Kita',
-          style: GoogleFonts.poppins(
-            fontWeight: FontWeight.bold,
-            color: const Color(0xFF3E2723),
-          ),
+    final destinations = <NavigationDestination>[
+      const NavigationDestination(
+        icon: Icon(Icons.storefront_outlined),
+        selectedIcon: Icon(Icons.storefront),
+        label: 'Menu',
+      ),
+      NavigationDestination(
+        icon: Icon(
+          _isAdmin ? Icons.inbox_outlined : Icons.receipt_long_outlined,
         ),
-        backgroundColor: const Color(0xFFF7F3EE),
-        actions: [
-          IconButton(
-            tooltip: _isAdmin ? 'Pesanan masuk' : 'Pesanan saya',
-            onPressed: _openOrders,
-            icon: Icon(
-              _isAdmin ? Icons.receipt_long_outlined : Icons.receipt_long,
-              color: const Color(0xFF6F4E37),
-            ),
+        selectedIcon: Icon(_isAdmin ? Icons.inbox : Icons.receipt_long),
+        label: _isAdmin ? 'Pesanan' : 'Riwayat',
+      ),
+      if (!_isAdmin)
+        NavigationDestination(
+          icon: Badge(
+            label: Text('${_cart.itemCount}'),
+            isLabelVisible: _cart.itemCount > 0,
+            backgroundColor: CafeColors.caramel,
+            child: const Icon(Icons.shopping_bag_outlined),
           ),
-          if (!_isAdmin)
-            Padding(
-              padding: const EdgeInsets.only(right: 4),
-              child: IconButton(
-                tooltip: 'Keranjang',
-                onPressed: _openCart,
-                icon: Badge(
-                  label: Text('${_cart.itemCount}'),
-                  isLabelVisible: _cart.itemCount > 0,
-                  backgroundColor: const Color(0xFFB36B3C),
-                  child: const Icon(
-                    Icons.shopping_bag_outlined,
-                    color: Color(0xFF6F4E37),
-                  ),
-                ),
+          selectedIcon: Badge(
+            label: Text('${_cart.itemCount}'),
+            isLabelVisible: _cart.itemCount > 0,
+            backgroundColor: CafeColors.caramel,
+            child: const Icon(Icons.shopping_bag),
+          ),
+          label: 'Keranjang',
+        ),
+    ];
+
+    return Scaffold(
+      backgroundColor: CafeColors.canvas,
+      body: IndexedStack(
+        index: _selectedTab,
+        children: [
+          _buildMenuTab(),
+          OrdersScreen(isAdmin: _isAdmin),
+          if (!_isAdmin) CartScreen(cart: _cart),
+        ],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedTab,
+        destinations: destinations,
+        onDestinationSelected: (index) {
+          setState(() => _selectedTab = index);
+        },
+        backgroundColor: CafeColors.surface,
+        indicatorColor: CafeColors.soft,
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        height: 68,
+      ),
+    );
+  }
+
+  Widget _buildMenuTab() {
+    return Scaffold(
+      backgroundColor: CafeColors.canvas,
+      appBar: AppBar(
+        titleSpacing: 20,
+        title: Row(
+          children: [
+            const Icon(Icons.local_cafe_outlined, size: 20),
+            const SizedBox(width: 8),
+            Text(
+              'KOPI KITA',
+              style: GoogleFonts.dmSans(
+                fontSize: 13,
+                letterSpacing: 1.5,
+                fontWeight: FontWeight.w800,
               ),
             ),
+          ],
+        ),
+        actions: [
           IconButton(
             tooltip: 'Keluar',
             onPressed: _logout,
-            icon: const Icon(Icons.logout, color: Color(0xFF6F4E37)),
+            icon: const Icon(Icons.logout_outlined),
           ),
+          const SizedBox(width: 8),
         ],
       ),
       body: RefreshIndicator(
         onRefresh: _fetchProducts,
-        color: const Color(0xFF6F4E37),
+        color: CafeColors.coffee,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 110),
           children: [
-            _buildWelcomeCard(),
+            _buildEditorialHeading(),
             const SizedBox(height: 22),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    _isAdmin ? 'Kelola menu' : 'Menu favorit',
-                    style: GoogleFonts.poppins(
-                      fontSize: 19,
-                      fontWeight: FontWeight.bold,
-                      color: const Color(0xFF3E2723),
-                    ),
-                  ),
-                ),
-                Text(
-                  '${_products.length} produk',
-                  style: TextStyle(color: Colors.brown.shade400),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            if (_isLoading)
-              const Padding(
-                padding: EdgeInsets.all(40),
-                child: Center(
-                  child: CircularProgressIndicator(color: Color(0xFF6F4E37)),
-                ),
-              )
-            else if (_errorMessage != null)
-              _buildErrorState()
-            else if (_products.isEmpty)
-              _buildEmptyState()
-            else
-              ..._products.map(_buildProductCard),
+            _buildSearchField(),
+            const SizedBox(height: 22),
+            if (!_isLoading && _products.isNotEmpty) _buildCategories(),
+            const SizedBox(height: 22),
+            _buildMenuContent(),
           ],
         ),
       ),
       floatingActionButton: _isAdmin
           ? FloatingActionButton.extended(
               onPressed: () => _openProductForm(),
-              backgroundColor: const Color(0xFF6F4E37),
+              backgroundColor: CafeColors.espresso,
               foregroundColor: Colors.white,
               icon: const Icon(Icons.add),
-              label: const Text('Produk'),
+              label: const Text('Produk baru'),
             )
           : null,
     );
   }
 
-  Widget _buildWelcomeCard() {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        gradient: const LinearGradient(
-          colors: [Color(0xFF6F4E37), Color(0xFF9A7152)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _isAdmin ? 'Kelola kedai' : 'Selamat datang',
-                  style: GoogleFonts.poppins(
-                    color: Colors.white70,
-                    fontSize: 13,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  _isAdmin ? 'Menu hari ini' : 'Temukan kopi favoritmu',
-                  style: GoogleFonts.poppins(
-                    color: Colors.white,
-                    fontSize: 19,
-                    height: 1.25,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 7),
-                Text(
-                  _isAdmin
-                      ? 'Perbarui produk dan pantau pesanan masuk.'
-                      : 'Diracik segar, menemani harimu.',
-                  style: const TextStyle(color: Colors.white70, fontSize: 12),
-                ),
-              ],
-            ),
+  Widget _buildEditorialHeading() {
+    final hour = DateTime.now().hour;
+    final greeting = hour < 11
+        ? 'PAGI YANG BAIK'
+        : hour < 15
+        ? 'JEDA SIANG'
+        : 'SORE MENJELANG';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          greeting,
+          style: GoogleFonts.dmSans(
+            fontSize: 10,
+            letterSpacing: 2,
+            fontWeight: FontWeight.w800,
+            color: CafeColors.caramel,
           ),
-          const SizedBox(width: 8),
-          const Icon(Icons.coffee, size: 48, color: Colors.white70),
-        ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          _isAdmin ? 'Ruang kerja\nkedai.' : 'Temukan jeda\ndi harimu.',
+          style: Theme.of(context).textTheme.displaySmall,
+        ),
+        const SizedBox(height: 9),
+        Text(
+          _isAdmin
+              ? 'Atur menu dan ikuti pesanan yang sedang berjalan.'
+              : 'Kopi yang diracik baik, dinikmati tanpa terburu-buru.',
+          style: const TextStyle(
+            color: CafeColors.muted,
+            fontSize: 14,
+            height: 1.45,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSearchField() {
+    return TextField(
+      controller: _searchController,
+      textInputAction: TextInputAction.search,
+      decoration: InputDecoration(
+        hintText: 'Cari kopi atau camilan',
+        prefixIcon: const Icon(Icons.search),
+        suffixIcon: _searchQuery.isEmpty
+            ? null
+            : IconButton(
+                tooltip: 'Hapus pencarian',
+                onPressed: _searchController.clear,
+                icon: const Icon(Icons.close),
+              ),
       ),
+    );
+  }
+
+  Widget _buildCategories() {
+    return SizedBox(
+      height: 40,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: _categories.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final category = _categories[index];
+          final selected = category == _selectedCategory;
+          return ChoiceChip(
+            label: Text(category),
+            selected: selected,
+            onSelected: (_) => setState(() => _selectedCategory = category),
+            showCheckmark: false,
+            selectedColor: CafeColors.espresso,
+            backgroundColor: CafeColors.surface,
+            side: BorderSide(
+              color: selected ? CafeColors.espresso : CafeColors.line,
+            ),
+            labelStyle: TextStyle(
+              color: selected ? Colors.white : CafeColors.coffee,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildMenuContent() {
+    if (_isLoading) {
+      return const Padding(
+        padding: EdgeInsets.all(40),
+        child: Center(
+          child: CircularProgressIndicator(color: CafeColors.coffee),
+        ),
+      );
+    }
+    if (_errorMessage != null) {
+      return _buildMessageState(
+        icon: Icons.cloud_off_outlined,
+        message: _errorMessage!,
+        action: TextButton(
+          onPressed: _fetchProducts,
+          child: const Text('Coba lagi'),
+        ),
+      );
+    }
+
+    final products = _visibleProducts;
+    if (products.isEmpty) {
+      return _buildMessageState(
+        icon: Icons.search_off,
+        message: _products.isEmpty
+            ? 'Menu sedang disiapkan.'
+            : 'Tidak ada menu yang cocok dengan pencarianmu.',
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                _isAdmin ? 'Produk kedai' : 'Pilihan hari ini',
+                style: Theme.of(
+                  context,
+                ).textTheme.headlineSmall?.copyWith(fontSize: 22),
+              ),
+            ),
+            Text(
+              '${products.length} item',
+              style: const TextStyle(color: CafeColors.muted, fontSize: 12),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        GridView.builder(
+          itemCount: products.length,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
+            mainAxisExtent: 250,
+          ),
+          itemBuilder: (context, index) => _buildProductCard(products[index]),
+        ),
+      ],
     );
   }
 
   Widget _buildProductCard(Product product) {
-    return Card(
-      color: Colors.white,
-      elevation: 1,
-      margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(13),
-              child: product.imagePath != null && product.imagePath!.isNotEmpty
-                  ? Image.network(
-                      product.imagePath!,
-                      width: 82,
-                      height: 82,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => _imagePlaceholder(),
-                    )
-                  : _imagePlaceholder(),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    product.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.poppins(
-                      fontWeight: FontWeight.bold,
-                      color: const Color(0xFF3E2723),
+    return Container(
+      decoration: BoxDecoration(
+        color: CafeColors.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: CafeColors.line),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                _buildProductImage(product),
+                if (!product.isAvailable)
+                  Container(
+                    color: CafeColors.espresso.withValues(alpha: 0.62),
+                    alignment: Alignment.center,
+                    child: const Text(
+                      'HABIS',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.8,
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    product.categoryName,
-                    style: TextStyle(
-                      color: Colors.brown.shade300,
-                      fontSize: 12,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    formatRupiah(product.price),
-                    style: const TextStyle(
-                      color: Color(0xFF6F4E37),
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  if (!product.isAvailable)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 4),
-                      child: Text(
-                        'Habis',
-                        style: TextStyle(
-                          color: Colors.redAccent,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
+                if (_isAdmin)
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: Material(
+                      color: Colors.white.withValues(alpha: 0.94),
+                      borderRadius: BorderRadius.circular(12),
+                      child: PopupMenuButton<String>(
+                        tooltip: 'Kelola produk',
+                        onSelected: (action) {
+                          if (action == 'edit') {
+                            _openProductForm(product: product);
+                          } else if (action == 'delete') {
+                            _deleteProduct(product);
+                          }
+                        },
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(
+                            value: 'edit',
+                            child: ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: Icon(Icons.edit_outlined),
+                              title: Text('Edit'),
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: 'delete',
+                            child: ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: Icon(
+                                Icons.delete_outline,
+                                color: Colors.redAccent,
+                              ),
+                              title: Text('Hapus'),
+                            ),
+                          ),
+                        ],
+                        icon: const Icon(
+                          Icons.more_horiz,
+                          color: CafeColors.espresso,
                         ),
                       ),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
-            const SizedBox(width: 4),
-            if (_isAdmin)
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    tooltip: 'Edit produk',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => _openProductForm(product: product),
-                    icon: const Icon(Icons.edit_outlined),
-                    color: const Color(0xFF6F4E37),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 11),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  product.categoryName.toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.dmSans(
+                    fontSize: 9,
+                    letterSpacing: 1.15,
+                    fontWeight: FontWeight.w800,
+                    color: CafeColors.caramel,
                   ),
-                  IconButton(
-                    tooltip: 'Hapus produk',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => _deleteProduct(product),
-                    icon: const Icon(Icons.delete_outline),
-                    color: Colors.redAccent,
-                  ),
-                ],
-              )
-            else
-              IconButton.filledTonal(
-                tooltip: 'Tambah ke keranjang',
-                onPressed: product.isAvailable
-                    ? () {
-                        _cart.add(product);
-                        _showMessage(
-                          '${product.name} ditambahkan ke keranjang',
-                        );
-                      }
-                    : null,
-                style: IconButton.styleFrom(
-                  foregroundColor: const Color(0xFF6F4E37),
-                  backgroundColor: const Color(0xFFF1E7DC),
                 ),
-                icon: const Icon(Icons.add),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _imagePlaceholder() {
-    return Container(
-      width: 82,
-      height: 82,
-      color: const Color(0xFFE9E1D8),
-      child: const Icon(Icons.coffee, color: Color(0xFF8A6B52), size: 32),
-    );
-  }
-
-  Widget _buildEmptyState() {
-    return const Padding(
-      padding: EdgeInsets.symmetric(vertical: 44),
-      child: Column(
-        children: [
-          Icon(Icons.coffee_outlined, size: 54, color: Color(0xFFB7A798)),
-          SizedBox(height: 12),
-          Text('Belum ada produk. Tarik ke bawah untuk memuat ulang.'),
+                const SizedBox(height: 4),
+                Text(
+                  product.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.dmSans(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: CafeColors.espresso,
+                  ),
+                ),
+                const SizedBox(height: 7),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        formatRupiah(product.price),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: CafeColors.coffee,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    if (!_isAdmin)
+                      SizedBox(
+                        width: 31,
+                        height: 31,
+                        child: IconButton.filled(
+                          padding: EdgeInsets.zero,
+                          tooltip: 'Tambah ke keranjang',
+                          onPressed: product.isAvailable
+                              ? () {
+                                  _cart.add(product);
+                                  _showMessage(
+                                    '${product.name} ditambahkan ke keranjang',
+                                  );
+                                }
+                              : null,
+                          style: IconButton.styleFrom(
+                            backgroundColor: CafeColors.espresso,
+                            foregroundColor: Colors.white,
+                          ),
+                          icon: const Icon(Icons.add, size: 18),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildErrorState() {
+  Widget _buildProductImage(Product product) {
+    final imagePath = product.imagePath;
+    if (imagePath == null || imagePath.isEmpty) {
+      return _productImagePlaceholder();
+    }
+    return Image.network(
+      imagePath,
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => _productImagePlaceholder(),
+    );
+  }
+
+  Widget _productImagePlaceholder() {
+    return Container(
+      color: CafeColors.soft,
+      alignment: Alignment.center,
+      child: const Icon(
+        Icons.local_cafe_outlined,
+        color: CafeColors.coffee,
+        size: 42,
+      ),
+    );
+  }
+
+  Widget _buildMessageState({
+    required IconData icon,
+    required String message,
+    Widget? action,
+  }) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 32),
+      padding: const EdgeInsets.symmetric(vertical: 38),
       child: Column(
         children: [
-          const Icon(Icons.cloud_off_outlined, size: 48, color: Colors.brown),
-          const SizedBox(height: 10),
-          Text(_errorMessage!, textAlign: TextAlign.center),
+          Icon(icon, size: 44, color: CafeColors.muted),
           const SizedBox(height: 12),
-          OutlinedButton(
-            onPressed: _fetchProducts,
-            child: const Text('Coba lagi'),
-          ),
+          Text(message, textAlign: TextAlign.center),
+          ?action,
         ],
       ),
     );
