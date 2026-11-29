@@ -38,6 +38,7 @@ dependencies:
   shared_preferences: ^2.5.6
   image_picker: ^1.2.4
   google_fonts: ^8.2.1
+  cloudinary_made_easy: ^0.1.2
 
 dev_dependencies:
   flutter_test:
