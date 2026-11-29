@@ -241,14 +241,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Scaffold(
       backgroundColor: CafeColors.canvas,
-      body: IndexedStack(
-        index: _selectedTab,
-        children: [
-          _buildMenuTab(),
-          OrdersScreen(isAdmin: _isAdmin),
-          if (!_isAdmin) CartScreen(cart: _cart),
-        ],
-      ),
+      body: _selectedTab == 0
+          ? _buildMenuTab()
+          : _selectedTab == 1
+          ? OrdersScreen(isAdmin: _isAdmin)
+          : CartScreen(cart: _cart),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedTab,
         destinations: destinations,
