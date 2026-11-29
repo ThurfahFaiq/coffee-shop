@@ -26,6 +26,9 @@ class Order {
     required this.status,
     required this.totalPrice,
     required this.items,
+    this.paymentMethodCode,
+    this.paymentStatus,
+    this.paymentReference,
     this.tableNumber,
     this.customerName,
     this.notes,
@@ -38,6 +41,9 @@ class Order {
   final String status;
   final int totalPrice;
   final List<OrderItem> items;
+  final String? paymentMethodCode;
+  final String? paymentStatus;
+  final String? paymentReference;
   final String? tableNumber;
   final String? customerName;
   final String? notes;
@@ -59,6 +65,9 @@ class Order {
       status: json['status']?.toString() ?? 'menunggu',
       totalPrice: _toInt(json['total_price']),
       items: items,
+      paymentMethodCode: json['payment_method_code']?.toString(),
+      paymentStatus: json['payment_status']?.toString(),
+      paymentReference: json['payment_reference']?.toString(),
       tableNumber: json['table_number']?.toString(),
       customerName: json['customer_name']?.toString(),
       notes: json['notes']?.toString(),

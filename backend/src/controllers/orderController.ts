@@ -8,15 +8,29 @@ import { sendResponse } from '../utils/respone';
 export const createOrder = async (req: Request, res: Response) => {
   const connection = await pool.getConnection(); // Ambil koneksi khusus untuk transaksi
   try {
-    const { order_type, table_number, notes, payment_method_id, items } = req.body;
+    const {
+      order_type,
+      table_number,
+      notes,
+      payment_method_id,
+      payment_method_code,
+      items
+    } = req.body;
     const userId = req.user?.id;
+    const validPaymentMethods = ['qris_demo', 'bca_demo', 'card_demo', 'cash_demo'];
 
     // 1. Validasi Input Dasar
-    if (!items || items.length === 0) {
+    if (!Array.isArray(items) || items.length === 0) {
       return sendResponse(res, 400, false, 'Pesanan minimal harus berisi 1 item');
+    }
+    if (!['dine_in', 'takeaway'].includes(order_type)) {
+      return sendResponse(res, 400, false, 'Tipe pesanan tidak valid');
     }
     if (order_type === 'dine_in' && !table_number) {
       return sendResponse(res, 400, false, 'Nomor meja wajib diisi untuk pesanan Dine In');
+    }
+    if (payment_method_code && !validPaymentMethods.includes(payment_method_code)) {
+      return sendResponse(res, 400, false, 'Metode pembayaran tidak valid');
     }
 
     await connection.beginTransaction(); // MULAI TRANSAKSI
@@ -26,6 +40,11 @@ export const createOrder = async (req: Request, res: Response) => {
     const orderItemsData = [];
 
     for (const item of items) {
+      const quantity = Number(item.quantity);
+      if (!Number.isInteger(quantity) || quantity <= 0) {
+        throw new Error('Jumlah produk harus berupa bilangan bulat lebih dari 0');
+      }
+
       // Ambil harga produk langsung dari database (jangan percaya harga dari Flutter)
       const [products]: any = await connection.query(
         'SELECT price, is_available FROM products WHERE id = ?', 
@@ -36,12 +55,12 @@ export const createOrder = async (req: Request, res: Response) => {
       if (!products[0].is_available) throw new Error(`Produk dengan ID ${item.product_id} sedang habis`);
 
       const unitPrice = products[0].price;
-      const subtotal = unitPrice * item.quantity;
+      const subtotal = unitPrice * quantity;
       totalPrice += subtotal;
 
       orderItemsData.push({
         product_id: item.product_id,
-        quantity: item.quantity,
+        quantity,
         unit_price: unitPrice,
         subtotal: subtotal,
         note: item.note || null
@@ -59,9 +78,18 @@ export const createOrder = async (req: Request, res: Response) => {
     // 4. Simpan ke tabel `orders`
     const [orderResult]: any = await connection.query(
       `INSERT INTO orders 
-      (user_id, payment_method_id, order_code, order_type, table_number, status, total_price, notes) 
-      VALUES (?, ?, ?, ?, ?, 'menunggu', ?, ?)`,
-      [userId, payment_method_id || null, orderCode, order_type, table_number || null, totalPrice, notes || null]
+      (user_id, payment_method_id, payment_method_code, order_code, order_type, table_number, status, total_price, notes, payment_status)
+      VALUES (?, ?, ?, ?, ?, ?, 'menunggu', ?, ?, 'pending')`,
+      [
+        userId,
+        payment_method_id || null,
+        payment_method_code || null,
+        orderCode,
+        order_type,
+        table_number || null,
+        totalPrice,
+        notes || null
+      ]
     );
     const orderId = orderResult.insertId;
 
@@ -80,7 +108,9 @@ export const createOrder = async (req: Request, res: Response) => {
     return sendResponse(res, 201, true, 'Pesanan berhasil dibuat', {
       order_id: orderId,
       order_code: orderCode,
-      total_price: totalPrice
+      total_price: totalPrice,
+      payment_method_code: payment_method_code || null,
+      payment_status: 'pending'
     });
 
   } catch (error: any) {
@@ -88,6 +118,67 @@ export const createOrder = async (req: Request, res: Response) => {
     return sendResponse(res, 400, false, error.message || 'Gagal membuat pesanan');
   } finally {
     connection.release(); // Kembalikan koneksi ke pool
+  }
+};
+
+export const simulateOrderPayment = async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const userId = req.user?.id;
+
+  try {
+    const [orders]: any = await pool.query(
+      `SELECT id, order_code, payment_method_code, payment_status, payment_reference, status
+       FROM orders
+       WHERE id = ? AND user_id = ?`,
+      [id, userId]
+    );
+    if (orders.length === 0) {
+      return sendResponse(res, 404, false, 'Pesanan tidak ditemukan');
+    }
+
+    const order = orders[0];
+    if (order.status === 'dibatalkan') {
+      return sendResponse(res, 409, false, 'Pesanan yang dibatalkan tidak dapat dibayar');
+    }
+    if (order.payment_status === 'paid') {
+      return sendResponse(res, 200, true, 'Simulasi pembayaran sudah berhasil', {
+        order_id: order.id,
+        order_code: order.order_code,
+        payment_method_code: order.payment_method_code,
+        payment_status: order.payment_status,
+        payment_reference: order.payment_reference
+      });
+    }
+    if (order.status !== 'menunggu') {
+      return sendResponse(res, 409, false, 'Pesanan sudah tidak menunggu pembayaran');
+    }
+    if (!order.payment_method_code) {
+      return sendResponse(res, 400, false, 'Metode pembayaran belum dipilih');
+    }
+
+    const paymentReference = `DEMO-${order.id}-${Date.now()}`;
+    const [result]: any = await pool.query(
+      `UPDATE orders
+       SET payment_status = 'paid', payment_reference = ?
+       WHERE id = ? AND user_id = ? AND payment_status = 'pending' AND status = 'menunggu'`,
+      [paymentReference, id, userId]
+    );
+
+    if (result.affectedRows === 0) {
+      return sendResponse(res, 409, false, 'Status pembayaran sudah berubah');
+    }
+
+    return sendResponse(res, 200, true, 'Simulasi pembayaran berhasil', {
+      order_id: order.id,
+      order_code: order.order_code,
+      payment_method_code: order.payment_method_code,
+      payment_status: 'paid',
+      payment_reference: paymentReference,
+      is_demo: true
+    });
+  } catch (error) {
+    console.error('Error simulateOrderPayment:', error);
+    return sendResponse(res, 500, false, 'Tidak dapat menyimpan status pembayaran');
   }
 };
 
@@ -147,8 +238,35 @@ export const updateOrderStatus = async (req: Request, res: Response) => {
       return sendResponse(res, 400, false, 'Status tidak valid');
     }
 
-    const [result]: any = await pool.query('UPDATE orders SET status = ? WHERE id = ?', [status, id]);
-    if (result.affectedRows === 0) return sendResponse(res, 404, false, 'Pesanan tidak ditemukan');
+    const [orders]: any = await pool.query(
+      'SELECT payment_method_code, payment_status FROM orders WHERE id = ?',
+      [id]
+    );
+    if (orders.length === 0) return sendResponse(res, 404, false, 'Pesanan tidak ditemukan');
+    if (status === 'dibatalkan' && orders[0].payment_status === 'paid') {
+      return sendResponse(res, 409, false, 'Pesanan sudah dibayar; pembatalan/refund belum tersedia');
+    }
+    if (
+      ['diproses', 'siap', 'selesai'].includes(status) &&
+      orders[0].payment_method_code &&
+      orders[0].payment_status !== 'paid'
+    ) {
+      return sendResponse(res, 409, false, 'Pembayaran demo harus berhasil sebelum pesanan diproses');
+    }
+
+    const [result]: any = await pool.query(
+      `UPDATE orders
+       SET status = ?
+       WHERE id = ?
+         AND (? NOT IN ('diproses', 'siap', 'selesai')
+           OR payment_method_code IS NULL
+           OR payment_status = 'paid')
+         AND (? != 'dibatalkan' OR payment_status != 'paid')`,
+      [status, id, status, status]
+    );
+    if (result.affectedRows === 0) {
+      return sendResponse(res, 409, false, 'Status pesanan berubah; muat ulang lalu coba lagi');
+    }
 
     return sendResponse(res, 200, true, `Status pesanan berhasil diubah menjadi ${status}`);
   } catch (error) {
@@ -166,7 +284,10 @@ export const cancelOrder = async (req: Request, res: Response) => {
     const userId = req.user?.id;
 
     // Cek pesanan ada dan milik siapa
-    const [orders]: any = await pool.query('SELECT user_id, status FROM orders WHERE id = ?', [id]);
+    const [orders]: any = await pool.query(
+      'SELECT user_id, status, payment_status FROM orders WHERE id = ?',
+      [id]
+    );
     if (orders.length === 0) return sendResponse(res, 404, false, 'Pesanan tidak ditemukan');
 
     const order = orders[0];
@@ -180,8 +301,19 @@ export const cancelOrder = async (req: Request, res: Response) => {
     if (order.status !== 'menunggu') {
       return sendResponse(res, 400, false, 'Pesanan hanya bisa dibatalkan saat status masih "menunggu"');
     }
+    if (order.payment_status === 'paid') {
+      return sendResponse(res, 409, false, 'Pesanan sudah dibayar; pembatalan/refund belum tersedia');
+    }
 
-    await pool.query('UPDATE orders SET status = "dibatalkan" WHERE id = ?', [id]);
+    const [result]: any = await pool.query(
+      `UPDATE orders
+       SET status = 'dibatalkan'
+       WHERE id = ? AND status = 'menunggu' AND payment_status != 'paid'`,
+      [id]
+    );
+    if (result.affectedRows === 0) {
+      return sendResponse(res, 409, false, 'Status pesanan berubah; muat ulang lalu coba lagi');
+    }
     return sendResponse(res, 200, true, 'Pesanan berhasil dibatalkan');
   } catch (error) {
     return sendResponse(res, 500, false, 'Terjadi kesalahan pada server');

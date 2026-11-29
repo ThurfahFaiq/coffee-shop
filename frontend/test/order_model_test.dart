@@ -10,6 +10,9 @@ void main() {
       'table_number': 4,
       'status': 'menunggu',
       'total_price': '36000.00',
+      'payment_method_code': 'qris_demo',
+      'payment_status': 'paid',
+      'payment_reference': 'DEMO-12-123456',
       'created_at': '2026-11-30T00:00:00.000Z',
       'items': [
         {'product_name': 'Kopi Susu', 'quantity': '2', 'subtotal': '36000.00'},
@@ -20,5 +23,8 @@ void main() {
     expect(order.tableNumber, '4');
     expect(order.items.single.quantity, 2);
     expect(order.items.single.subtotal, 36000);
+    expect(order.paymentMethodCode, 'qris_demo');
+    expect(order.paymentStatus, 'paid');
+    expect(order.paymentReference, 'DEMO-12-123456');
   });
 }

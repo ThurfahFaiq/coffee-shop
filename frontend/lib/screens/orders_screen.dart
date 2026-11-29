@@ -1,11 +1,12 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-
 import '../models/order.dart';
+import '../models/payment_method.dart';
 import '../services/api_service.dart';
+import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
+import 'payment_screen.dart';
 
 class OrdersScreen extends StatefulWidget {
   const OrdersScreen({required this.isAdmin, super.key});
@@ -134,6 +135,27 @@ class _OrdersScreenState extends State<OrdersScreen> {
     }
   }
 
+  Future<void> _resumePayment(Order order) async {
+    final method = PaymentMethodOption.fromCode(order.paymentMethodCode);
+    if (method == null) {
+      _showMessage('Metode pembayaran pesanan ini tidak tersedia');
+      return;
+    }
+
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PaymentScreen(
+          orderId: order.id,
+          orderCode: order.code,
+          totalPrice: order.totalPrice,
+          paymentMethodCode: method.code,
+        ),
+      ),
+    );
+    if (mounted) await _loadOrders();
+  }
+
   List<String> _nextStatuses(String status) {
     switch (status) {
       case 'menunggu':
@@ -168,21 +190,18 @@ class _OrdersScreenState extends State<OrdersScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F3EE),
+      backgroundColor: CafeColors.canvas,
       appBar: AppBar(
         title: Text(
           widget.isAdmin ? 'Pesanan Masuk' : 'Pesanan Saya',
-          style: GoogleFonts.poppins(
-            fontWeight: FontWeight.bold,
-            color: const Color(0xFF3E2723),
-          ),
+          style: Theme.of(context).textTheme.titleLarge,
         ),
-        backgroundColor: const Color(0xFFF7F3EE),
-        foregroundColor: const Color(0xFF6F4E37),
+        backgroundColor: CafeColors.canvas,
+        foregroundColor: CafeColors.espresso,
       ),
       body: _isLoading
           ? const Center(
-              child: CircularProgressIndicator(color: Color(0xFF6F4E37)),
+              child: CircularProgressIndicator(color: CafeColors.coffee),
             )
           : _errorMessage != null
           ? _buildErrorState()
@@ -190,7 +209,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
           ? _buildEmptyState()
           : RefreshIndicator(
               onRefresh: _loadOrders,
-              color: const Color(0xFF6F4E37),
+              color: CafeColors.coffee,
               child: ListView.builder(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.all(16),
@@ -206,7 +225,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     final statuses = _nextStatuses(order.status);
     final statusColor = _statusColor(order.status);
     return Card(
-      color: Colors.white,
+      color: CafeColors.surface,
       elevation: 1,
       margin: const EdgeInsets.only(bottom: 14),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
@@ -224,15 +243,16 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     children: [
                       Text(
                         order.code,
-                        style: GoogleFonts.poppins(
-                          fontWeight: FontWeight.bold,
-                          color: const Color(0xFF3E2723),
-                        ),
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: CafeColors.espresso,
+                            ),
                       ),
                       if (widget.isAdmin && order.customerName != null)
                         Text(
                           order.customerName!,
-                          style: TextStyle(color: Colors.brown.shade400),
+                          style: const TextStyle(color: CafeColors.muted),
                         ),
                     ],
                   ),
@@ -265,26 +285,25 @@ class _OrdersScreenState extends State<OrdersScreen> {
                       ? Icons.restaurant
                       : Icons.takeout_dining,
                   size: 18,
-                  color: const Color(0xFF8A6B52),
+                  color: CafeColors.coffee,
                 ),
                 const SizedBox(width: 6),
                 Text(
                   order.type == 'dine_in'
                       ? 'Dine-in${order.tableNumber == null ? '' : ' · Meja ${order.tableNumber}'}'
                       : 'Takeaway',
-                  style: const TextStyle(color: Color(0xFF6F4E37)),
+                  style: const TextStyle(color: CafeColors.espresso),
                 ),
                 const Spacer(),
                 if (order.createdAt != null)
                   Text(
                     _formatDate(order.createdAt!),
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Colors.brown.shade300,
-                    ),
+                    style: TextStyle(fontSize: 12, color: CafeColors.muted),
                   ),
               ],
             ),
+            const SizedBox(height: 10),
+            _buildPaymentStatus(order),
             const Divider(height: 24),
             ...order.items.map(
               (item) => Padding(
@@ -308,7 +327,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
               Text(
                 'Catatan: ${order.notes}',
                 style: TextStyle(
-                  color: Colors.brown.shade400,
+                  color: CafeColors.muted,
                   fontStyle: FontStyle.italic,
                 ),
               ),
@@ -326,7 +345,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                   formatRupiah(order.totalPrice),
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF6F4E37),
+                    color: CafeColors.coffee,
                   ),
                 ),
               ],
@@ -351,7 +370,21 @@ class _OrdersScreenState extends State<OrdersScreen> {
                   ),
                 ),
               ),
-            ] else if (!widget.isAdmin && order.status == 'menunggu') ...[
+            ] else if (!widget.isAdmin &&
+                order.paymentStatus != 'paid' &&
+                order.paymentMethodCode != null &&
+                order.status != 'dibatalkan') ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: () => _resumePayment(order),
+                  icon: const Icon(Icons.payments_outlined, size: 18),
+                  label: const Text('Lanjutkan pembayaran demo'),
+                ),
+              ),
+            ],
+            if (!widget.isAdmin && order.status == 'menunggu') ...[
               const SizedBox(height: 8),
               Align(
                 alignment: Alignment.centerRight,
@@ -368,6 +401,42 @@ class _OrdersScreenState extends State<OrdersScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildPaymentStatus(Order order) {
+    final method = PaymentMethodOption.fromCode(order.paymentMethodCode);
+    final isPaid = order.paymentStatus == 'paid';
+    return Row(
+      children: [
+        Icon(
+          method?.icon ?? Icons.payments_outlined,
+          size: 17,
+          color: CafeColors.coffee,
+        ),
+        const SizedBox(width: 7),
+        Expanded(
+          child: Text(
+            method == null ? 'Pembayaran belum dipilih' : method.name,
+            style: const TextStyle(fontSize: 12, color: CafeColors.muted),
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+          decoration: BoxDecoration(
+            color: isPaid ? const Color(0xFFE8F0E7) : const Color(0xFFF0E1D2),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Text(
+            isPaid ? 'Berhasil · DEMO' : 'Belum dibayar',
+            style: TextStyle(
+              color: isPaid ? const Color(0xFF3D6A4D) : CafeColors.coffee,
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -390,7 +459,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
           const SizedBox(height: 8),
           Text(
             'Tarik ke bawah untuk memuat ulang.',
-            style: TextStyle(color: Colors.brown.shade300),
+            style: const TextStyle(color: CafeColors.muted),
           ),
         ],
       ),
@@ -404,7 +473,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.cloud_off_outlined, size: 54, color: Colors.brown),
+            const Icon(
+              Icons.cloud_off_outlined,
+              size: 54,
+              color: CafeColors.coffee,
+            ),
             const SizedBox(height: 12),
             Text(_errorMessage!, textAlign: TextAlign.center),
             const SizedBox(height: 14),
@@ -429,7 +502,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
       case 'dibatalkan':
         return Colors.redAccent;
       default:
-        return const Color(0xFF9A6B13);
+        return CafeColors.coffee;
     }
   }
 

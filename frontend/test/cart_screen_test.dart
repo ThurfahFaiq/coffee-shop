@@ -24,7 +24,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: CartScreen(cart: cart)));
     await tester.tap(find.text('Dine-in'));
     await tester.pump();
-    await tester.tap(find.text('Pesan'));
+    await tester.tap(find.text('Lanjut ke pembayaran'));
     await tester.pump();
 
     expect(find.text('Nomor meja wajib diisi untuk dine-in'), findsOneWidget);

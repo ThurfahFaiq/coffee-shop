@@ -3,9 +3,12 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../models/payment_method.dart';
 import '../services/api_service.dart';
 import '../services/cart_controller.dart';
+import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
+import 'payment_screen.dart';
 
 class CartScreen extends StatefulWidget {
   const CartScreen({required this.cart, super.key});
@@ -21,6 +24,7 @@ class _CartScreenState extends State<CartScreen> {
   final _tableController = TextEditingController();
   final _notesController = TextEditingController();
   String _orderType = 'takeaway';
+  String _paymentMethodCode = 'qris_demo';
   bool _isSubmitting = false;
 
   @override
@@ -42,6 +46,7 @@ class _CartScreenState extends State<CartScreen> {
             : null,
         'notes': _notesController.text.trim(),
         'payment_method_id': null,
+        'payment_method_code': _paymentMethodCode,
         'items': widget.cart.items
             .map(
               (item) => {
@@ -68,6 +73,13 @@ class _CartScreenState extends State<CartScreen> {
       final responseData = jsonDecode(response.body) as Map<String, dynamic>;
       final data = responseData['data'] as Map<String, dynamic>? ?? {};
       final orderCode = data['order_code']?.toString() ?? 'Pesanan baru';
+      final orderIdValue = data['order_id'];
+      final orderId = orderIdValue is num
+          ? orderIdValue.toInt()
+          : int.tryParse(orderIdValue?.toString() ?? '');
+      if (orderId == null) {
+        throw const FormatException('Server tidak mengembalikan ID pesanan');
+      }
       final totalPrice = data['total_price'] is num
           ? (data['total_price'] as num).round()
           : int.tryParse(data['total_price']?.toString() ?? '') ??
@@ -75,41 +87,15 @@ class _CartScreenState extends State<CartScreen> {
       widget.cart.clear();
 
       if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (dialogContext) => AlertDialog(
-          icon: const Icon(
-            Icons.check_circle,
-            color: Color(0xFF6F4E37),
-            size: 44,
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => PaymentScreen(
+            orderId: orderId,
+            orderCode: orderCode,
+            totalPrice: totalPrice,
+            paymentMethodCode: _paymentMethodCode,
           ),
-          title: const Text('Pesanan berhasil'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                orderCode,
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 8),
-              Text('Total ${formatRupiah(totalPrice)}'),
-              const SizedBox(height: 8),
-              const Text('Pembayaran akan dikonfirmasi kemudian.'),
-            ],
-          ),
-          actions: [
-            FilledButton(
-              onPressed: () {
-                Navigator.pop(dialogContext);
-                Navigator.pop(context);
-              },
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF6F4E37),
-              ),
-              child: const Text('Selesai'),
-            ),
-          ],
         ),
       );
     } catch (error) {
@@ -140,17 +126,17 @@ class _CartScreenState extends State<CartScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F3EE),
+      backgroundColor: CafeColors.canvas,
       appBar: AppBar(
         title: Text(
           'Keranjang',
-          style: GoogleFonts.poppins(
-            fontWeight: FontWeight.bold,
-            color: const Color(0xFF3E2723),
+          style: GoogleFonts.dmSans(
+            fontWeight: FontWeight.w700,
+            color: CafeColors.espresso,
           ),
         ),
-        backgroundColor: const Color(0xFFF7F3EE),
-        foregroundColor: const Color(0xFF6F4E37),
+        backgroundColor: CafeColors.canvas,
+        foregroundColor: CafeColors.espresso,
       ),
       body: AnimatedBuilder(
         animation: widget.cart,
@@ -200,8 +186,8 @@ class _CartScreenState extends State<CartScreen> {
                     setState(() => _orderType = selection.first);
                   },
                   style: SegmentedButton.styleFrom(
-                    selectedBackgroundColor: const Color(0xFFE7D8C8),
-                    selectedForegroundColor: const Color(0xFF3E2723),
+                    selectedBackgroundColor: CafeColors.soft,
+                    selectedForegroundColor: CafeColors.espresso,
                   ),
                 ),
                 if (_orderType == 'dine_in') ...[
@@ -226,24 +212,9 @@ class _CartScreenState extends State<CartScreen> {
                   decoration: _inputDecoration('Catatan pesanan (opsional)'),
                 ),
                 const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: const Row(
-                    children: [
-                      Icon(Icons.info_outline, color: Color(0xFF6F4E37)),
-                      SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Metode pembayaran akan dikonfirmasi setelah pesanan dibuat.',
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                _buildPaymentMethods(),
+                const SizedBox(height: 14),
+                _buildDemoNotice(),
               ],
             ),
           );
@@ -257,7 +228,7 @@ class _CartScreenState extends State<CartScreen> {
             child: Container(
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
               decoration: const BoxDecoration(
-                color: Colors.white,
+                color: CafeColors.surface,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
               ),
               child: Row(
@@ -269,14 +240,14 @@ class _CartScreenState extends State<CartScreen> {
                       children: [
                         Text(
                           '${widget.cart.itemCount} item',
-                          style: TextStyle(color: Colors.brown.shade400),
+                          style: const TextStyle(color: CafeColors.muted),
                         ),
                         Text(
                           formatRupiah(widget.cart.totalPrice),
-                          style: GoogleFonts.poppins(
+                          style: GoogleFonts.dmSans(
                             fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: const Color(0xFF3E2723),
+                            fontWeight: FontWeight.w700,
+                            color: CafeColors.espresso,
                           ),
                         ),
                       ],
@@ -285,7 +256,7 @@ class _CartScreenState extends State<CartScreen> {
                   FilledButton(
                     onPressed: _isSubmitting ? null : _placeOrder,
                     style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFF6F4E37),
+                      backgroundColor: CafeColors.espresso,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 22,
                         vertical: 14,
@@ -300,7 +271,7 @@ class _CartScreenState extends State<CartScreen> {
                               color: Colors.white,
                             ),
                           )
-                        : const Text('Pesan'),
+                        : const Text('Lanjut ke pembayaran'),
                   ),
                 ],
               ),
@@ -316,7 +287,7 @@ class _CartScreenState extends State<CartScreen> {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: CafeColors.surface,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
@@ -346,13 +317,13 @@ class _CartScreenState extends State<CartScreen> {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF3E2723),
+                    color: CafeColors.espresso,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   formatRupiah(item.product.price),
-                  style: const TextStyle(color: Color(0xFF7B5B43)),
+                  style: const TextStyle(color: CafeColors.coffee),
                 ),
               ],
             ),
@@ -360,7 +331,7 @@ class _CartScreenState extends State<CartScreen> {
           IconButton(
             onPressed: () => widget.cart.decrement(item.product),
             icon: const Icon(Icons.remove_circle_outline),
-            color: const Color(0xFF6F4E37),
+            color: CafeColors.coffee,
           ),
           Text(
             '${item.quantity}',
@@ -369,7 +340,7 @@ class _CartScreenState extends State<CartScreen> {
           IconButton(
             onPressed: () => widget.cart.add(item.product),
             icon: const Icon(Icons.add_circle_outline),
-            color: const Color(0xFF6F4E37),
+            color: CafeColors.coffee,
           ),
         ],
       ),
@@ -380,18 +351,18 @@ class _CartScreenState extends State<CartScreen> {
     return Container(
       width: 68,
       height: 68,
-      color: const Color(0xFFE9E1D8),
-      child: const Icon(Icons.coffee, color: Color(0xFF8A6B52)),
+      color: CafeColors.soft,
+      child: const Icon(Icons.coffee, color: CafeColors.coffee),
     );
   }
 
   Widget _buildSectionTitle(String title) {
     return Text(
       title,
-      style: GoogleFonts.poppins(
-        fontWeight: FontWeight.bold,
+      style: GoogleFonts.dmSans(
+        fontWeight: FontWeight.w700,
         fontSize: 16,
-        color: const Color(0xFF3E2723),
+        color: CafeColors.espresso,
       ),
     );
   }
@@ -400,10 +371,108 @@ class _CartScreenState extends State<CartScreen> {
     return InputDecoration(
       labelText: label,
       filled: true,
-      fillColor: Colors.white,
+      fillColor: CafeColors.surface,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide.none,
+        borderSide: const BorderSide(color: CafeColors.line),
+      ),
+    );
+  }
+
+  Widget _buildPaymentMethods() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildSectionTitle('Metode pembayaran'),
+        const SizedBox(height: 10),
+        ...PaymentMethodOption.options.map((method) {
+          final selected = _paymentMethodCode == method.code;
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Material(
+              color: selected ? CafeColors.soft : CafeColors.surface,
+              borderRadius: BorderRadius.circular(15),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(15),
+                onTap: () => setState(() => _paymentMethodCode = method.code),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(15),
+                    border: Border.all(
+                      color: selected ? CafeColors.coffee : CafeColors.line,
+                      width: selected ? 1.4 : 1,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(method.icon, color: CafeColors.coffee),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              method.name,
+                              style: const TextStyle(
+                                color: CafeColors.espresso,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              method.description,
+                              style: const TextStyle(
+                                color: CafeColors.muted,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(
+                        selected
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_off,
+                        color: selected ? CafeColors.coffee : CafeColors.muted,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
+  Widget _buildDemoNotice() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF4E7D7),
+        borderRadius: BorderRadius.circular(15),
+      ),
+      child: const Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.science_outlined, color: CafeColors.coffee, size: 20),
+          SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Pembayaran ini simulasi untuk demo. Tidak ada uang yang ditagihkan.',
+              style: TextStyle(
+                color: CafeColors.espresso,
+                fontSize: 12,
+                height: 1.4,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
