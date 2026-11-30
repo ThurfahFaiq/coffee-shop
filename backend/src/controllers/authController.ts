@@ -94,3 +94,16 @@ export const login = async (req: Request, res: Response) => {
     return sendResponse(res, 500, false, 'Terjadi kesalahan pada server');
   }
 };
+
+export const getCurrentUser = (req: Request, res: Response) => {
+  const user = req.user;
+  if (!user) {
+    return sendResponse(res, 401, false, 'Sesi tidak valid');
+  }
+
+  return sendResponse(res, 200, true, 'Sesi masih aktif', {
+    id: user.id,
+    email: user.email,
+    role: user.role
+  });
+};

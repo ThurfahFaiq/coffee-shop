@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/main.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   testWidgets('login form reports missing credentials', (tester) async {
+    SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('login-submit')));
     await tester.pump();
 
@@ -13,7 +16,9 @@ void main() {
   });
 
   testWidgets('registration requires matching passwords', (tester) async {
+    SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Buat akun'));
     await tester.pumpAndSettle();
 

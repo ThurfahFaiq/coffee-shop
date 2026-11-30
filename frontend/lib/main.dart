@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'screens/auth_gate.dart';
 import 'theme/app_theme.dart';
-import 'screens/login_screen.dart';
 
 void main() {
   runApp(const MyApp());
@@ -16,7 +16,7 @@ class MyApp extends StatelessWidget {
       title: 'Coffee Shop App',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
-      home: const LoginScreen(),
+      home: const AuthGate(),
     );
   }
 }

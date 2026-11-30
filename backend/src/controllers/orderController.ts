@@ -2,6 +2,16 @@ import { Request, Response } from 'express';
 import { pool } from '../config/db';
 import { sendResponse } from '../utils/respone';
 
+const isMissingDemoPaymentColumn = (error: unknown): boolean => {
+  if (typeof error !== 'object' || error === null) return false;
+  const databaseError = error as { code?: unknown; message?: unknown };
+  return (
+    databaseError.code === 'ER_BAD_FIELD_ERROR' &&
+    typeof databaseError.message === 'string' &&
+    /payment_method_code|payment_status|payment_reference/.test(databaseError.message)
+  );
+};
+
 // ==========================================
 // FITUR CUSTOMER: MEMBUAT PESANAN BARU
 // ==========================================
@@ -113,9 +123,18 @@ export const createOrder = async (req: Request, res: Response) => {
       payment_status: 'pending'
     });
 
-  } catch (error: any) {
+  } catch (error: unknown) {
     await connection.rollback(); // BATALKAN SEMUA JIKA ADA ERROR
-    return sendResponse(res, 400, false, error.message || 'Gagal membuat pesanan');
+    if (isMissingDemoPaymentColumn(error)) {
+      return sendResponse(
+        res,
+        503,
+        false,
+        'Database belum diperbarui untuk pembayaran demo. Jalankan migrasi 20261130_add_demo_payment_fields.sql terlebih dahulu.'
+      );
+    }
+    const message = error instanceof Error ? error.message : 'Gagal membuat pesanan';
+    return sendResponse(res, 400, false, message);
   } finally {
     connection.release(); // Kembalikan koneksi ke pool
   }

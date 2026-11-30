@@ -51,7 +51,7 @@ class ApiService {
       Uri.parse('$baseUrl$endpoint'),
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': 'Bearer $token',
+        if (token != null) 'Authorization': 'Bearer $token',
         'Accept': 'application/json',
       },
     );

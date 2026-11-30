@@ -1,5 +1,6 @@
 import { Router } from 'express';
-import { register, login } from '../controllers/authController';
+import { getCurrentUser, register, login } from '../controllers/authController';
+import { verifyToken } from '../middlewares/authMiddleware';
 
 const router = Router();
 
@@ -8,5 +9,6 @@ router.post('/register', register);
 
 // Endpoint: POST /api/auth/login
 router.post('/login', login);
+router.get('/me', verifyToken, getCurrentUser);
 
 export default router;
