@@ -33,12 +33,13 @@ export const createOrder = async (req: Request, res: Response) => {
     if (!Array.isArray(items) || items.length === 0) {
       return sendResponse(res, 400, false, 'Pesanan minimal harus berisi 1 item');
     }
-    if (!['dine_in', 'takeaway'].includes(order_type)) {
+    if (!['dine_in', 'takeaway', 'take_away'].includes(order_type)) {
       return sendResponse(res, 400, false, 'Tipe pesanan tidak valid');
     }
     if (order_type === 'dine_in' && !table_number) {
       return sendResponse(res, 400, false, 'Nomor meja wajib diisi untuk pesanan Dine In');
     }
+    const databaseOrderType = order_type === 'takeaway' ? 'take_away' : order_type;
     if (payment_method_code && !validPaymentMethods.includes(payment_method_code)) {
       return sendResponse(res, 400, false, 'Metode pembayaran tidak valid');
     }
@@ -89,13 +90,13 @@ export const createOrder = async (req: Request, res: Response) => {
     const [orderResult]: any = await connection.query(
       `INSERT INTO orders 
       (user_id, payment_method_id, payment_method_code, order_code, order_type, table_number, status, total_price, notes, payment_status)
-      VALUES (?, ?, ?, ?, ?, ?, 'menunggu', ?, ?, 'pending')`,
+      VALUES (?, ?, ?, ?, ?, ?, 'menunggu', ?, ?, 'unpaid')`,
       [
         userId,
         payment_method_id || null,
         payment_method_code || null,
         orderCode,
-        order_type,
+        databaseOrderType,
         table_number || null,
         totalPrice,
         notes || null
@@ -120,7 +121,7 @@ export const createOrder = async (req: Request, res: Response) => {
       order_code: orderCode,
       total_price: totalPrice,
       payment_method_code: payment_method_code || null,
-      payment_status: 'pending'
+      payment_status: 'unpaid'
     });
 
   } catch (error: unknown) {
@@ -179,7 +180,7 @@ export const simulateOrderPayment = async (req: Request, res: Response) => {
     const [result]: any = await pool.query(
       `UPDATE orders
        SET payment_status = 'paid', payment_reference = ?
-       WHERE id = ? AND user_id = ? AND payment_status = 'pending' AND status = 'menunggu'`,
+       WHERE id = ? AND user_id = ? AND payment_status = 'unpaid' AND status = 'menunggu'`,
       [paymentReference, id, userId]
     );
 
