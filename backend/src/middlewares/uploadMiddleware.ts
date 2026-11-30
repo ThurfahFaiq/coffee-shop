@@ -5,9 +5,16 @@ import path from 'path';
 const storage = multer.memoryStorage();
 
 const fileFilter = (req: any, file: any, cb: any) => {
-  const allowedExtensions = new Set(['.jpg', '.jpeg', '.png', '.webp']);
+  const allowedExtensions = new Set([
+    '.jpg',
+    '.jpeg',
+    '.jfif',
+    '.png',
+    '.webp',
+  ]);
   const allowedMimeTypes = new Set([
     'image/jpeg',
+    'image/pjpeg',
     'image/png',
     'image/webp',
   ]);
@@ -16,7 +23,7 @@ const fileFilter = (req: any, file: any, cb: any) => {
   );
   const mimetype = allowedMimeTypes.has(file.mimetype);
 
-  if (extname && mimetype) {
+  if (extname || mimetype) {
     return cb(null, true);
   } else {
     cb(new Error('Format foto harus JPG, PNG, atau WEBP.'));
