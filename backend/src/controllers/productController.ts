@@ -5,8 +5,11 @@ import cloudinary from '../config/cloudinary';
 import streamifier from 'streamifier';
 
 class ProductImageUploadError extends Error {
-  constructor() {
-    super('Cloudinary product image upload failed');
+  constructor(
+    message: string,
+    readonly providerStatus?: number,
+  ) {
+    super(message);
     this.name = 'ProductImageUploadError';
   }
 }
@@ -17,7 +20,18 @@ const uploadProductImage = (buffer: Buffer): Promise<string> =>
       { folder: 'coffee_shop_products' },
       (error, result) => {
         if (error || !result?.secure_url) {
-          reject(new ProductImageUploadError());
+          const providerError = error as
+            | { message?: unknown; http_code?: unknown }
+            | undefined;
+          const message =
+            typeof providerError?.message === 'string'
+              ? providerError.message
+              : 'Cloudinary did not return an image URL';
+          const providerStatus =
+            typeof providerError?.http_code === 'number'
+              ? providerError.http_code
+              : undefined;
+          reject(new ProductImageUploadError(message, providerStatus));
           return;
         }
         resolve(result.secure_url);
@@ -67,15 +81,19 @@ export const createProduct = async (req: any, res: Response) => {
       id: result.insertId, name, image_path
     });
   } catch (error) {
-    console.error("Error createProduct:", error);
     if (error instanceof ProductImageUploadError) {
+      console.error('Cloudinary product image upload failed:', {
+        status: error.providerStatus,
+        message: error.message,
+      });
       return sendResponse(
         res,
         502,
         false,
-        'Upload foto ke Cloudinary gagal. Periksa konfigurasi Cloudinary backend.'
+        cloudinaryUploadMessage(error.providerStatus)
       );
     }
+    console.error("Error createProduct:", error);
     return sendResponse(res, 500, false, 'Terjadi kesalahan pada server');
   }
 };
@@ -102,17 +120,31 @@ export const updateProduct = async (req: any, res: Response) => {
 
     return sendResponse(res, 200, true, 'Produk berhasil diupdate');
   } catch (error) {
-    console.error("Error updateProduct:", error);
     if (error instanceof ProductImageUploadError) {
+      console.error('Cloudinary product image upload failed:', {
+        status: error.providerStatus,
+        message: error.message,
+      });
       return sendResponse(
         res,
         502,
         false,
-        'Upload foto ke Cloudinary gagal. Periksa konfigurasi Cloudinary backend.'
+        cloudinaryUploadMessage(error.providerStatus)
       );
     }
+    console.error("Error updateProduct:", error);
     return sendResponse(res, 500, false, 'Terjadi kesalahan pada server');
   }
+};
+
+const cloudinaryUploadMessage = (status?: number): string => {
+  if (status === 401 || status === 403) {
+    return 'Cloudinary menolak kredensial. Periksa kembali CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, dan CLOUDINARY_API_SECRET di backend/.env.';
+  }
+  if (status === 420 || status === 429) {
+    return 'Cloudinary membatasi upload. Coba lagi nanti atau periksa batas akun.';
+  }
+  return 'Cloudinary menolak upload foto. Lihat detail aman di terminal backend.';
 };
 
 // DELETE /api/products/:id
