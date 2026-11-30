@@ -5,19 +5,26 @@ import path from 'path';
 const storage = multer.memoryStorage();
 
 const fileFilter = (req: any, file: any, cb: any) => {
-  const allowedTypes = /jpeg|jpg|png|webp/;
-  const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
-  const mimetype = allowedTypes.test(file.mimetype);
+  const allowedExtensions = new Set(['.jpg', '.jpeg', '.png', '.webp']);
+  const allowedMimeTypes = new Set([
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+  ]);
+  const extname = allowedExtensions.has(
+    path.extname(file.originalname).toLowerCase(),
+  );
+  const mimetype = allowedMimeTypes.has(file.mimetype);
 
   if (extname && mimetype) {
     return cb(null, true);
   } else {
-    cb(new Error('Hanya file gambar (JPG, PNG, WEBP) yang diizinkan!'));
+    cb(new Error('Format foto harus JPG, PNG, atau WEBP.'));
   }
 };
 
 export const upload = multer({
   storage: storage,
-  limits: { fileSize: 2 * 1024 * 1024 }, // Maksimal 2 MB
+  limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: fileFilter
 });
