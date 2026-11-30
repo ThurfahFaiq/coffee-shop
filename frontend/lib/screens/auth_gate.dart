@@ -62,7 +62,11 @@ class _AuthGateState extends State<AuthGate> {
       final body = jsonDecode(response.body);
       final data = body is Map<String, dynamic> ? body['data'] : null;
       final role = data is Map<String, dynamic> ? data['role'] : null;
-      if (role != 'admin' && role != 'customer') {
+      final name = data is Map<String, dynamic> ? data['name'] : null;
+      final email = data is Map<String, dynamic> ? data['email'] : null;
+      if ((role != 'admin' && role != 'customer') ||
+          name is! String ||
+          email is! String) {
         setState(() {
           _errorMessage = 'Data sesi dari server tidak valid.';
           _isLoading = false;
@@ -71,6 +75,7 @@ class _AuthGateState extends State<AuthGate> {
       }
 
       await ApiService.saveRole(role as String);
+      await ApiService.saveProfile(name: name, email: email);
       if (mounted) {
         setState(() {
           _isAuthenticated = true;

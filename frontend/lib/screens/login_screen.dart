@@ -56,6 +56,10 @@ class _LoginScreenState extends State<LoginScreen> {
       final user = payload['user'] as Map<String, dynamic>;
       await ApiService.saveToken(payload['token'].toString());
       await ApiService.saveRole(user['role'].toString());
+      await ApiService.saveProfile(
+        name: user['name'].toString(),
+        email: user['email'].toString(),
+      );
 
       if (!mounted) return;
       Navigator.pushReplacement(

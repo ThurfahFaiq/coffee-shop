@@ -24,6 +24,7 @@ void main() {
               'success': true,
               'data': {
                 'id': 5,
+                'name': 'Ayu',
                 'email': 'customer@example.com',
                 'role': 'customer',
               },

@@ -95,15 +95,24 @@ export const login = async (req: Request, res: Response) => {
   }
 };
 
-export const getCurrentUser = (req: Request, res: Response) => {
+export const getCurrentUser = async (req: Request, res: Response) => {
   const user = req.user;
-  if (!user) {
+  if (!user?.id) {
     return sendResponse(res, 401, false, 'Sesi tidak valid');
   }
 
-  return sendResponse(res, 200, true, 'Sesi masih aktif', {
-    id: user.id,
-    email: user.email,
-    role: user.role
-  });
+  try {
+    const [users]: any = await pool.query(
+      'SELECT id, name, email, role FROM users WHERE id = ?',
+      [user.id]
+    );
+    if (users.length === 0) {
+      return sendResponse(res, 401, false, 'Sesi tidak valid');
+    }
+
+    return sendResponse(res, 200, true, 'Sesi masih aktif', users[0]);
+  } catch (error) {
+    console.error('Error getCurrentUser:', error);
+    return sendResponse(res, 500, false, 'Tidak dapat memuat profil pengguna');
+  }
 };

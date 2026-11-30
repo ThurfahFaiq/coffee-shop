@@ -34,6 +34,24 @@ class ApiService {
     await prefs.setString('role', role);
   }
 
+  static Future<void> saveProfile({
+    required String name,
+    required String email,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('user_name', name);
+    await prefs.setString('user_email', email);
+  }
+
+  static Future<Map<String, String?>> getSavedProfile() async {
+    final prefs = await SharedPreferences.getInstance();
+    return {
+      'name': prefs.getString('user_name'),
+      'email': prefs.getString('user_email'),
+      'role': prefs.getString('role'),
+    };
+  }
+
   static Future<String?> getRole() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString('role');
@@ -43,6 +61,8 @@ class ApiService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('token');
     await prefs.remove('role');
+    await prefs.remove('user_name');
+    await prefs.remove('user_email');
   }
 
   static Future<http.Response> get(String endpoint) async {
