@@ -4,9 +4,16 @@ import { readFileSync } from 'node:fs';
 
 dotenv.config();
 
+const caCertificate = process.env.DB_SSL_CA;
 const caCertificatePath = process.env.DB_SSL_CA_PATH;
-if (!caCertificatePath) {
-  throw new Error('DB_SSL_CA_PATH belum diatur di .env');
+const sslCa = caCertificate
+  ? Buffer.from(caCertificate.replace(/\\n/g, '\n'))
+  : caCertificatePath
+    ? readFileSync(caCertificatePath)
+    : undefined;
+
+if (!sslCa) {
+  throw new Error('Atur DB_SSL_CA atau DB_SSL_CA_PATH untuk koneksi database');
 }
 
 export const pool = mysql.createPool({
@@ -20,7 +27,7 @@ export const pool = mysql.createPool({
   queueLimit: 0,
   connectTimeout: 10000,
   ssl: {
-    ca: readFileSync(caCertificatePath)
+    ca: sslCa,
   }
 });
 
