@@ -4,17 +4,17 @@ import { readFileSync } from 'node:fs';
 
 dotenv.config();
 
-const caCertificate = process.env.DB_SSL_CA;
-const caCertificatePath = process.env.DB_SSL_CA_PATH;
-const sslCa = caCertificate
-  ? Buffer.from(caCertificate.replace(/\\n/g, '\n'))
-  : caCertificatePath
-    ? readFileSync(caCertificatePath)
-    : undefined;
+// const caCertificate = process.env.DB_SSL_CA;
+// const caCertificatePath = process.env.DB_SSL_CA_PATH;
+// const sslCa = caCertificate
+//   ? Buffer.from(caCertificate.replace(/\\n/g, '\n'))
+//   : caCertificatePath
+//     ? readFileSync(caCertificatePath)
+//     : undefined;
 
-if (!sslCa) {
-  throw new Error('Atur DB_SSL_CA atau DB_SSL_CA_PATH untuk koneksi database');
-}
+// if (!sslCa) {
+//   throw new Error('Atur DB_SSL_CA atau DB_SSL_CA_PATH untuk koneksi database');
+// }
 
 export const pool = mysql.createPool({
   host: process.env.DB_HOST,       // Contoh: mysql-xxxx.aivencloud.com
@@ -27,7 +27,7 @@ export const pool = mysql.createPool({
   queueLimit: 0,
   connectTimeout: 10000,
   ssl: {
-    ca: sslCa,
+    rejectUnauthorized: false,
   }
 });
 
